@@ -3,7 +3,8 @@ import os
 import requests
 import chromadb
 from dotenv import load_dotenv
-from python_rag_lyra.embedding import OllamaEmbedder 
+import python_rag_lyra.BaseEmbedding as BE
+from python_rag_lyra.store import get_collection,reset_collection
 from tqdm.auto import tqdm
 import re
 
@@ -18,39 +19,20 @@ CHAPTER = re.compile(r"^\d+\.\s+[ⅠⅡⅢIVX]+[：:]")
 
 
 class rag:
-    def __init__(self, doc_file:str, model = "qwen3-embedding:4b", chunk_size:int = 500, overlap:int = 80, chunks_model:int = 1):
+    def __init__(self, doc_file:str, 
+                 embedder: BE.BaseEmbedding,
+                 model = "qwen3-embedding:4b", 
+                 chunk_size:int = 500, 
+                 overlap:int = 80, 
+                 chunks_model:int = 1):
         self.doc_file = doc_file
         self.model = model
         self.chunk_size = chunk_size
+        self.embedding = embedder
         self.overlap = overlap
-        self.embedder = OllamaEmbedder(model=model)
         self.chunks_model = chunks_model
 
-    def run_rag():
-        pass
-
-
-
-    def get_collection(self):
-
-        client = chromadb.PersistentClient(path=CHROMA_PATH)
-        return client.get_or_create_collection(
-            name=COLLECTION_NAME,
-            metadata={"hnsw:space": "cosine"},
-        )
-
-    def reset_collection(self):
-        """集合已存在就先删除，保证这次是干净重建。"""
-        client = chromadb.PersistentClient(path=CHROMA_PATH)
-        names = [c.name for c in client.list_collections()]
-
-        if COLLECTION_NAME in names:
-            client.delete_collection(COLLECTION_NAME)
-            print(f"已删除旧库：{COLLECTION_NAME}")
-
-        else:
-            print("没有旧库，直接新建")
-
+    
     def split_into_chunks(self, doc_file:str)->list[str]:
         """按空行(段落)切分文档。"""
 
@@ -112,7 +94,7 @@ class rag:
     def build_collection(self, batch_size:int = 1000):
         """切块 → 向量化 → 存入 Chroma，返回 collection。"""
         try:
-            collection = self.get_collection()
+            collection = get_collection()
             match self.chunks_model:
                 case 1:
                     document_chunks = self.split_into_chunks_pro(self.doc_file)
@@ -130,7 +112,7 @@ class rag:
             with tqdm(total=total, desc="向量化", unit="块", leave=False, dynamic_ncols=True) as pbar:
                 for start in range(0, total, batch):
                     end = min(start + batch, total)
-                    vectors.extend(self.embedder.embed(document_chunks[start:end]))
+                    vectors.extend(self.embedding.embed(document_chunks[start:end]))
                     pbar.update(end - start)
 
             print("向量化完成")
