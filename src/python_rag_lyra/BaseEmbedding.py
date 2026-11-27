@@ -42,4 +42,7 @@ class Openai(BaseEmbedding):
             response.raise_for_status()        # HTEMBED_MODELTP 出错时抛异常，而不是静默失败
             return response.json()["embeddings"]
 
+# def embedding(model: BaseEmbedding,tests):
+#       return model.embed(texts=tests)
 
+# print(embedding(Ollama(),tests="123"))

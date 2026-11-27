@@ -20,7 +20,7 @@ CHAPTER = re.compile(r"^\d+\.\s+[ⅠⅡⅢIVX]+[：:]")
 
 class rag:
     def __init__(self, doc_file:str, 
-                 embedder: BE.BaseEmbedding,
+                 embedder: BE.BaseEmbedding,#类型注解可以省略具体实现看鸭子类型
                  model = "qwen3-embedding:4b", 
                  chunk_size:int = 500, 
                  overlap:int = 80, 
@@ -112,7 +112,7 @@ class rag:
             with tqdm(total=total, desc="向量化", unit="块", leave=False, dynamic_ncols=True) as pbar:
                 for start in range(0, total, batch):
                     end = min(start + batch, total)
-                    vectors.extend(self.embedding.embed(document_chunks[start:end]))
+                    vectors.extend(self.embedding.embed(document_chunks[start:end]))#鸭子类型
                     pbar.update(end - start)
 
             print("向量化完成")

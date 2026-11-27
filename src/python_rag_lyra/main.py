@@ -16,7 +16,7 @@ def build_rag(c:int = 1):
     reset_collection()
     r = rag("data/BCPONY.txt",embedder=BE.Ollama(), chunks_model=c,model = os.getenv("EMBED_MODEL"))
     r.build_collection()
-   
+    collection = get_collection()
     print(f"建库完成：{collection.name}，共 {collection.count()} 条")
 
 while True:
