@@ -3,6 +3,9 @@ from python_rag_lyra.session import session
 import subprocess, sys
 import os
 from pathlib import Path
+import python_rag_lyra.BaseEmbedding as BE
+from python_rag_lyra.store import get_collection,reset_collection
+
 
 def handle_web():
     app = Path(__file__).parent / "app.py"
@@ -10,10 +13,10 @@ def handle_web():
 
 
 def build_rag(c:int = 1):
-    r = rag("data/BCPONY.txt", chunks_model=c,model = os.getenv("EMBED_MODEL"))
-    r.reset_collection()
-    collection = r.build_collection()
-   
+    reset_collection()
+    r = rag("data/BCPONY.txt",embedder=BE.Ollama(), chunks_model=c,model = os.getenv("EMBED_MODEL"))
+    r.build_collection()
+    collection = get_collection()
     print(f"建库完成：{collection.name}，共 {collection.count()} 条")
 
 while True:
@@ -36,7 +39,7 @@ while True:
                 handle_web()
             case 3:
                 r = rag("data/BCPONY.txt")
-                collection = r.get_collection()
+                collection = get_collection()
                 print(f"库名: {collection.name}, 文档数: {collection.count()}")
             case 4:
                 print("退出")

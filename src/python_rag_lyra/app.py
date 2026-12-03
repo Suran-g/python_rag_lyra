@@ -6,11 +6,18 @@ import json
 from pathlib import Path
 from python_rag_lyra.rag import rag
 from python_rag_lyra.session import session as session_rag
+import python_rag_lyra.BaseEmbedding as BE
 """
 
 """
-r = rag("data/BCPONY.txt")
-sessions_rag = session_rag(r.get_collection())
+from python_rag_lyra.store import get_collection
+
+#缓存
+@st.cache_resource
+def get_cached_collection():
+    return get_collection()
+
+sessions_rag = session_rag(get_cached_collection(),BE.Ollama())
 
 #初始化系统提示词
 DEFAULT_PROMPT_PATH = Path(os.getenv("DEFAULT_PROMPT_PATH", "data/default_prompt.md"))
