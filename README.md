@@ -82,6 +82,8 @@ python_rag_lyra/
 
 ## 快速开始
 
+新增的独立 Vue 客户端位于 [frontend/](frontend/README.md)，其目标 REST API 契约位于 [docs/](docs/README.md)。开发客户端可执行 `cd frontend`、`npm ci`、`npm run dev`。该客户端需要按接口文档提供 REST 服务，现有 Streamlit 与命令行入口仍可按下文运行。
+
 ### 1. 环境要求
 
 - Python 3.14+
