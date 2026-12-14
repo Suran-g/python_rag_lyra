@@ -1,0 +1,2294 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "基于RAG的学习智能问答系统接口文档",
+    "version": "1.0.0",
+    "description": "供 FastAPI 后端实现与前后端联调使用。当前为单用户、无登录版本。路径使用复数资源名称，使用 HTTP 方法表达操作。UUID 由服务端生成，时间统一使用带时区的 ISO 8601。列表使用 limit/offset，空集合返回 200 和空 items。错误统一返回 Error 结构，FastAPI 需配置相关异常处理器（含请求校验异常）。接口契约独立于具体关系型数据库和向量存储的选型。"
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:8000/api/v1",
+      "description": "拟定的本地 FastAPI API 地址"
+    }
+  ],
+  "tags": [
+    {
+      "name": "课程"
+    },
+    {
+      "name": "资料"
+    },
+    {
+      "name": "索引任务"
+    },
+    {
+      "name": "会话"
+    }
+  ],
+  "paths": {
+    "/courses": {
+      "get": {
+        "operationId": "listCourses",
+        "tags": [
+          "课程"
+        ],
+        "summary": "列出课程",
+        "description": "按课程名称、ID 升序排列。",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "每页记录数",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "跳过的记录数",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "课程列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoursePage"
+                },
+                "example": {
+                  "items": [
+                    {
+                      "id": "10000000-0000-4000-8000-000000000001",
+                      "name": "FastAPI",
+                      "document_count": 1,
+                      "created_at": "2026-12-14T08:00:00+00:00"
+                    }
+                  ],
+                  "total": 1,
+                  "limit": 20,
+                  "offset": 0
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段校验失败，例如上传文件为空或并非有效 UTF-8",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "VALIDATION_ERROR",
+                  "message": "请求参数不符合要求",
+                  "details": [
+                    {
+                      "field": "body.question",
+                      "message": "问题不能为空"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "数据库、检索或生成服务暂不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "RAG_UNAVAILABLE",
+                  "message": "服务暂不可用，请稍后重试"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createCourse",
+        "tags": [
+          "课程"
+        ],
+        "summary": "创建课程",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CourseCreate"
+              }
+            }
+          }
+        },
+        "description": "规范化课程名后做唯一性校验。同名返回 409，客户端可查询已有课程并复用其 ID。",
+        "responses": {
+          "201": {
+            "description": "已创建",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Course"
+                },
+                "example": {
+                  "id": "10000000-0000-4000-8000-000000000001",
+                  "name": "FastAPI",
+                  "document_count": 0,
+                  "created_at": "2026-12-14T08:00:00+00:00"
+                }
+              }
+            },
+            "headers": {
+              "Location": {
+                "required": true,
+                "description": "新建资源的 URI",
+                "schema": {
+                  "type": "string",
+                  "format": "uri-reference"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "资源状态或唯一性冲突",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "RESOURCE_CONFLICT",
+                  "message": "课程重名、重复内容或已有活动索引任务"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段校验失败，例如上传文件为空或并非有效 UTF-8",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "VALIDATION_ERROR",
+                  "message": "请求参数不符合要求",
+                  "details": [
+                    {
+                      "field": "body.question",
+                      "message": "问题不能为空"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "数据库、检索或生成服务暂不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "RAG_UNAVAILABLE",
+                  "message": "服务暂不可用，请稍后重试"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/courses/{course_id}": {
+      "parameters": [
+        {
+          "name": "course_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": "课程 ID"
+        }
+      ],
+      "get": {
+        "operationId": "getCourse",
+        "tags": [
+          "课程"
+        ],
+        "summary": "读取课程",
+        "responses": {
+          "200": {
+            "description": "课程详情",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Course"
+                },
+                "example": {
+                  "id": "10000000-0000-4000-8000-000000000001",
+                  "name": "FastAPI",
+                  "document_count": 1,
+                  "created_at": "2026-12-14T08:00:00+00:00"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "路径所指资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_FOUND",
+                  "message": "请求的资源不存在"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段校验失败，例如上传文件为空或并非有效 UTF-8",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "VALIDATION_ERROR",
+                  "message": "请求参数不符合要求",
+                  "details": [
+                    {
+                      "field": "body.question",
+                      "message": "问题不能为空"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "数据库、检索或生成服务暂不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "RAG_UNAVAILABLE",
+                  "message": "服务暂不可用，请稍后重试"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/documents": {
+      "get": {
+        "operationId": "listDocuments",
+        "tags": [
+          "资料"
+        ],
+        "summary": "搜索和筛选资料",
+        "description": "按创建时间倒序，ID 作为稳定的第二排序字段。查询课程不存在时返回空列表。",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "每页记录数",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "跳过的记录数",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "description": "按资料名进行不区分大小写的包含搜索",
+            "schema": {
+              "type": "string",
+              "maxLength": 120
+            }
+          },
+          {
+            "name": "course_id",
+            "in": "query",
+            "description": "课程 ID",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "index_status",
+            "in": "query",
+            "description": "索引状态",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pending",
+                "processing",
+                "done",
+                "failed"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "资料列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentPage"
+                },
+                "example": {
+                  "items": [
+                    {
+                      "id": "10000000-0000-4000-8000-000000000002",
+                      "name": "查询参数.md",
+                      "course_id": "10000000-0000-4000-8000-000000000001",
+                      "extension": "md",
+                      "size_bytes": 4487,
+                      "index_status": "done",
+                      "latest_index_job_id": "10000000-0000-4000-8000-000000000003",
+                      "created_at": "2026-12-14T08:00:00+00:00",
+                      "updated_at": "2026-12-14T08:00:00+00:00"
+                    }
+                  ],
+                  "total": 1,
+                  "limit": 20,
+                  "offset": 0
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段校验失败，例如上传文件为空或并非有效 UTF-8",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "VALIDATION_ERROR",
+                  "message": "请求参数不符合要求",
+                  "details": [
+                    {
+                      "field": "body.question",
+                      "message": "问题不能为空"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "数据库、检索或生成服务暂不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "RAG_UNAVAILABLE",
+                  "message": "服务暂不可用，请稍后重试"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createDocument",
+        "tags": [
+          "资料"
+        ],
+        "summary": "上传资料并排队建立索引",
+        "description": "单份限 256 KiB，支持非空 UTF-8 Markdown 或 TXT。校验 course_id；以原始文件字节的 SHA-256 检查重复。持久化资料与首个索引任务后返回资料，Location 指向资料资源。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadDocument"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "资料已建立，索引状态为 pending",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
+                },
+                "example": {
+                  "id": "10000000-0000-4000-8000-000000000002",
+                  "name": "查询参数.md",
+                  "course_id": "10000000-0000-4000-8000-000000000001",
+                  "extension": "md",
+                  "size_bytes": 4487,
+                  "index_status": "pending",
+                  "latest_index_job_id": "10000000-0000-4000-8000-000000000003",
+                  "created_at": "2026-12-14T08:00:00+00:00",
+                  "updated_at": "2026-12-14T08:00:00+00:00"
+                }
+              }
+            },
+            "headers": {
+              "Location": {
+                "required": true,
+                "description": "新建资源的 URI",
+                "schema": {
+                  "type": "string",
+                  "format": "uri-reference"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "路径所指资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_FOUND",
+                  "message": "请求的资源不存在"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "资源状态或唯一性冲突",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "RESOURCE_CONFLICT",
+                  "message": "课程重名、重复内容或已有活动索引任务"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "请求文件超出大小限制",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "FILE_TOO_LARGE",
+                  "message": "单份资料不得超过 256 KiB"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "文件类型或请求媒体类型不受支持",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "INVALID_EXTENSION",
+                  "message": "仅支持 Markdown 和 TXT"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段校验失败，例如上传文件为空或并非有效 UTF-8",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "VALIDATION_ERROR",
+                  "message": "请求参数不符合要求",
+                  "details": [
+                    {
+                      "field": "body.question",
+                      "message": "问题不能为空"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "数据库、检索或生成服务暂不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "RAG_UNAVAILABLE",
+                  "message": "服务暂不可用，请稍后重试"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/documents/{document_id}": {
+      "parameters": [
+        {
+          "name": "document_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": "资料 ID"
+        }
+      ],
+      "get": {
+        "operationId": "getDocument",
+        "tags": [
+          "资料"
+        ],
+        "summary": "读取资料元数据",
+        "responses": {
+          "200": {
+            "description": "资料详情",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
+                },
+                "example": {
+                  "id": "10000000-0000-4000-8000-000000000002",
+                  "name": "查询参数.md",
+                  "course_id": "10000000-0000-4000-8000-000000000001",
+                  "extension": "md",
+                  "size_bytes": 4487,
+                  "index_status": "done",
+                  "latest_index_job_id": "10000000-0000-4000-8000-000000000003",
+                  "created_at": "2026-12-14T08:00:00+00:00",
+                  "updated_at": "2026-12-14T08:00:00+00:00"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "路径所指资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_FOUND",
+                  "message": "请求的资源不存在"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段校验失败，例如上传文件为空或并非有效 UTF-8",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "VALIDATION_ERROR",
+                  "message": "请求参数不符合要求",
+                  "details": [
+                    {
+                      "field": "body.question",
+                      "message": "问题不能为空"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "数据库、检索或生成服务暂不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "RAG_UNAVAILABLE",
+                  "message": "服务暂不可用，请稍后重试"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "updateDocument",
+        "tags": [
+          "资料"
+        ],
+        "summary": "修改资料名称或课程",
+        "description": "仅更新请求中提供的字段。修改课程后，后续检索须按新课程过滤。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DocumentPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "修改后的资料",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Document"
+                },
+                "example": {
+                  "id": "10000000-0000-4000-8000-000000000002",
+                  "name": "查询参数.md",
+                  "course_id": "10000000-0000-4000-8000-000000000001",
+                  "extension": "md",
+                  "size_bytes": 4487,
+                  "index_status": "done",
+                  "latest_index_job_id": "10000000-0000-4000-8000-000000000003",
+                  "created_at": "2026-12-14T08:00:00+00:00",
+                  "updated_at": "2026-12-14T08:00:00+00:00"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "路径所指资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_FOUND",
+                  "message": "请求的资源不存在"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段校验失败，例如上传文件为空或并非有效 UTF-8",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "VALIDATION_ERROR",
+                  "message": "请求参数不符合要求",
+                  "details": [
+                    {
+                      "field": "body.question",
+                      "message": "问题不能为空"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "数据库、检索或生成服务暂不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "RAG_UNAVAILABLE",
+                  "message": "服务暂不可用，请稍后重试"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteDocument",
+        "tags": [
+          "资料"
+        ],
+        "summary": "删除资料",
+        "description": "及时从后续检索范围排除，并清理原文件和关联索引。旧会话保留来源快照，访问已删除原文返回 404。",
+        "responses": {
+          "204": {
+            "description": "已删除，响应体为空"
+          },
+          "404": {
+            "description": "路径所指资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_FOUND",
+                  "message": "请求的资源不存在"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段校验失败，例如上传文件为空或并非有效 UTF-8",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "VALIDATION_ERROR",
+                  "message": "请求参数不符合要求",
+                  "details": [
+                    {
+                      "field": "body.question",
+                      "message": "问题不能为空"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "数据库、检索或生成服务暂不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "RAG_UNAVAILABLE",
+                  "message": "服务暂不可用，请稍后重试"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/documents/{document_id}/content": {
+      "parameters": [
+        {
+          "name": "document_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": "资料 ID"
+        }
+      ],
+      "get": {
+        "operationId": "getDocumentContent",
+        "tags": [
+          "资料"
+        ],
+        "summary": "预览或下载原文",
+        "parameters": [
+          {
+            "name": "download",
+            "in": "query",
+            "description": "是否以附件下载",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "原始 UTF-8 文件内容",
+            "headers": {
+              "Content-Disposition": {
+                "description": "下载时返回 attachment 和 UTF-8 文件名",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "text/markdown": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "路径所指资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_FOUND",
+                  "message": "请求的资源不存在"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段校验失败，例如上传文件为空或并非有效 UTF-8",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "VALIDATION_ERROR",
+                  "message": "请求参数不符合要求",
+                  "details": [
+                    {
+                      "field": "body.question",
+                      "message": "问题不能为空"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "数据库、检索或生成服务暂不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "RAG_UNAVAILABLE",
+                  "message": "服务暂不可用，请稍后重试"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/documents/{document_id}/index-jobs": {
+      "parameters": [
+        {
+          "name": "document_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": "资料 ID"
+        }
+      ],
+      "post": {
+        "operationId": "createIndexJob",
+        "tags": [
+          "索引任务"
+        ],
+        "summary": "创建重新索引任务",
+        "description": "同一资料已有 pending 或 processing 任务时返回 409。新索引准备好后切换为可检索版本，失败时记录 failure_reason。",
+        "responses": {
+          "202": {
+            "description": "任务已接受；轮询 Location 查询状态",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IndexJob"
+                },
+                "example": {
+                  "id": "10000000-0000-4000-8000-000000000003",
+                  "document_id": "10000000-0000-4000-8000-000000000002",
+                  "status": "pending",
+                  "failure_reason": null,
+                  "created_at": "2026-12-14T08:00:00+00:00",
+                  "updated_at": "2026-12-14T08:00:00+00:00"
+                }
+              }
+            },
+            "headers": {
+              "Location": {
+                "required": true,
+                "description": "新建资源的 URI",
+                "schema": {
+                  "type": "string",
+                  "format": "uri-reference"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "路径所指资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_FOUND",
+                  "message": "请求的资源不存在"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "资源状态或唯一性冲突",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "RESOURCE_CONFLICT",
+                  "message": "课程重名、重复内容或已有活动索引任务"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段校验失败，例如上传文件为空或并非有效 UTF-8",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "VALIDATION_ERROR",
+                  "message": "请求参数不符合要求",
+                  "details": [
+                    {
+                      "field": "body.question",
+                      "message": "问题不能为空"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "数据库、检索或生成服务暂不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "RAG_UNAVAILABLE",
+                  "message": "服务暂不可用，请稍后重试"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/documents/{document_id}/index-jobs/{job_id}": {
+      "parameters": [
+        {
+          "name": "document_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": "资料 ID"
+        },
+        {
+          "name": "job_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": "索引任务 ID"
+        }
+      ],
+      "get": {
+        "operationId": "getIndexJob",
+        "tags": [
+          "索引任务"
+        ],
+        "summary": "查询索引进度",
+        "description": "只有任务确实属于该资料时才返回。",
+        "responses": {
+          "200": {
+            "description": "索引任务详情",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IndexJob"
+                },
+                "example": {
+                  "id": "10000000-0000-4000-8000-000000000003",
+                  "document_id": "10000000-0000-4000-8000-000000000002",
+                  "status": "processing",
+                  "failure_reason": null,
+                  "created_at": "2026-12-14T08:00:00+00:00",
+                  "updated_at": "2026-12-14T08:00:00+00:00"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "路径所指资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_FOUND",
+                  "message": "请求的资源不存在"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段校验失败，例如上传文件为空或并非有效 UTF-8",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "VALIDATION_ERROR",
+                  "message": "请求参数不符合要求",
+                  "details": [
+                    {
+                      "field": "body.question",
+                      "message": "问题不能为空"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "数据库、检索或生成服务暂不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "RAG_UNAVAILABLE",
+                  "message": "服务暂不可用，请稍后重试"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sessions": {
+      "get": {
+        "operationId": "listSessions",
+        "tags": [
+          "会话"
+        ],
+        "summary": "查询历史会话",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "每页记录数",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "跳过的记录数",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          }
+        ],
+        "description": "按更新时间倒序，ID 作为稳定的第二排序字段。",
+        "responses": {
+          "200": {
+            "description": "会话列表",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionPage"
+                },
+                "example": {
+                  "items": [
+                    {
+                      "id": "10000000-0000-4000-8000-000000000004",
+                      "title": "什么是查询参数？",
+                      "turn_count": 1,
+                      "created_at": "2026-12-14T08:00:00+00:00",
+                      "updated_at": "2026-12-14T08:00:00+00:00"
+                    }
+                  ],
+                  "total": 1,
+                  "limit": 20,
+                  "offset": 0
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段校验失败，例如上传文件为空或并非有效 UTF-8",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "VALIDATION_ERROR",
+                  "message": "请求参数不符合要求",
+                  "details": [
+                    {
+                      "field": "body.question",
+                      "message": "问题不能为空"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "数据库、检索或生成服务暂不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "RAG_UNAVAILABLE",
+                  "message": "服务暂不可用，请稍后重试"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createSession",
+        "tags": [
+          "会话"
+        ],
+        "summary": "创建会话",
+        "description": "无需请求体。首条问答成功后，根据首个问题生成会话标题。",
+        "responses": {
+          "201": {
+            "description": "会话已创建",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                },
+                "example": {
+                  "id": "10000000-0000-4000-8000-000000000004",
+                  "title": null,
+                  "turn_count": 0,
+                  "created_at": "2026-12-14T08:00:00+00:00",
+                  "updated_at": "2026-12-14T08:00:00+00:00"
+                }
+              }
+            },
+            "headers": {
+              "Location": {
+                "required": true,
+                "description": "新建资源的 URI",
+                "schema": {
+                  "type": "string",
+                  "format": "uri-reference"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "数据库、检索或生成服务暂不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "RAG_UNAVAILABLE",
+                  "message": "服务暂不可用，请稍后重试"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sessions/{session_id}": {
+      "parameters": [
+        {
+          "name": "session_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": "会话 ID"
+        }
+      ],
+      "get": {
+        "operationId": "getSession",
+        "tags": [
+          "会话"
+        ],
+        "summary": "读取会话信息",
+        "responses": {
+          "200": {
+            "description": "会话详情",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                },
+                "example": {
+                  "id": "10000000-0000-4000-8000-000000000004",
+                  "title": "什么是查询参数？",
+                  "turn_count": 1,
+                  "created_at": "2026-12-14T08:00:00+00:00",
+                  "updated_at": "2026-12-14T08:00:00+00:00"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "路径所指资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_FOUND",
+                  "message": "请求的资源不存在"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段校验失败，例如上传文件为空或并非有效 UTF-8",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "VALIDATION_ERROR",
+                  "message": "请求参数不符合要求",
+                  "details": [
+                    {
+                      "field": "body.question",
+                      "message": "问题不能为空"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "数据库、检索或生成服务暂不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "RAG_UNAVAILABLE",
+                  "message": "服务暂不可用，请稍后重试"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteSession",
+        "tags": [
+          "会话"
+        ],
+        "summary": "删除会话及其问答",
+        "responses": {
+          "204": {
+            "description": "已删除，响应体为空"
+          },
+          "404": {
+            "description": "路径所指资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_FOUND",
+                  "message": "请求的资源不存在"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段校验失败，例如上传文件为空或并非有效 UTF-8",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "VALIDATION_ERROR",
+                  "message": "请求参数不符合要求",
+                  "details": [
+                    {
+                      "field": "body.question",
+                      "message": "问题不能为空"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "数据库、检索或生成服务暂不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "RAG_UNAVAILABLE",
+                  "message": "服务暂不可用，请稍后重试"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sessions/{session_id}/turns": {
+      "parameters": [
+        {
+          "name": "session_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": "会话 ID"
+        }
+      ],
+      "get": {
+        "operationId": "listTurns",
+        "tags": [
+          "会话"
+        ],
+        "summary": "查看一条会话的问答记录",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "每页记录数",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "跳过的记录数",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          }
+        ],
+        "description": "按创建时间、ID 升序。",
+        "responses": {
+          "200": {
+            "description": "问答记录",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TurnPage"
+                },
+                "example": {
+                  "items": [
+                    {
+                      "id": "10000000-0000-4000-8000-000000000005",
+                      "session_id": "10000000-0000-4000-8000-000000000004",
+                      "question": "什么是查询参数？",
+                      "course_id": "10000000-0000-4000-8000-000000000001",
+                      "result": "answered",
+                      "answer": "查询参数位于 URL 的问号之后，多个参数用 & 分隔。[1]",
+                      "sources": [
+                        {
+                          "number": 1,
+                          "document_id": "10000000-0000-4000-8000-000000000002",
+                          "document_name": "查询参数.md",
+                          "excerpt": "查询参数位于 URL 的问号之后，多个参数用 & 分隔。"
+                        }
+                      ],
+                      "created_at": "2026-12-14T08:00:00+00:00"
+                    }
+                  ],
+                  "total": 1,
+                  "limit": 20,
+                  "offset": 0
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "路径所指资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_FOUND",
+                  "message": "请求的资源不存在"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段校验失败，例如上传文件为空或并非有效 UTF-8",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "VALIDATION_ERROR",
+                  "message": "请求参数不符合要求",
+                  "details": [
+                    {
+                      "field": "body.question",
+                      "message": "问题不能为空"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "数据库、检索或生成服务暂不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "RAG_UNAVAILABLE",
+                  "message": "服务暂不可用，请稍后重试"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createTurn",
+        "tags": [
+          "会话"
+        ],
+        "summary": "提交问题并保存回答",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TurnCreate"
+              }
+            }
+          }
+        },
+        "description": "可按课程限制检索范围。命中资料时仅引用可用证据。本地摘录无匹配时返回 no_match 和空 sources。DeepSeek 无匹配时仅发送问题，通用回答返回 answered 和空 sources。检索或生成服务不可用时返回 503，本次问答不保存。generation_mode 省略时沿用服务配置。 当 generation_mode=deepseek 且 Accept 为 text/event-stream 时返回 200 SSE。delta 事件携带文字片段，done 事件携带最终 Turn 和校验后来源，error 事件携带 Error。仅完整且通过校验的回答会保存。",
+        "responses": {
+          "201": {
+            "description": "问答已创建",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Turn"
+                },
+                "example": {
+                  "id": "10000000-0000-4000-8000-000000000005",
+                  "session_id": "10000000-0000-4000-8000-000000000004",
+                  "question": "什么是查询参数？",
+                  "course_id": "10000000-0000-4000-8000-000000000001",
+                  "result": "answered",
+                  "answer": "查询参数位于 URL 的问号之后，多个参数用 & 分隔。[1]",
+                  "sources": [
+                    {
+                      "number": 1,
+                      "document_id": "10000000-0000-4000-8000-000000000002",
+                      "document_name": "查询参数.md",
+                      "excerpt": "查询参数位于 URL 的问号之后，多个参数用 & 分隔。"
+                    }
+                  ],
+                  "created_at": "2026-12-14T08:00:00+00:00"
+                }
+              }
+            },
+            "headers": {
+              "Location": {
+                "required": true,
+                "description": "新建资源的 URI",
+                "schema": {
+                  "type": "string",
+                  "format": "uri-reference"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "路径所指资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_FOUND",
+                  "message": "请求的资源不存在"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段校验失败，例如上传文件为空或并非有效 UTF-8",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "VALIDATION_ERROR",
+                  "message": "请求参数不符合要求",
+                  "details": [
+                    {
+                      "field": "body.question",
+                      "message": "问题不能为空"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "检索或生成服务暂时不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "RAG_UNAVAILABLE",
+                  "message": "服务暂不可用，请稍后重试"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "DeepSeek SSE，以 delta 逐段输出，以 done 或 error 结束。",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "Accept",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "description": "显式指定 DeepSeek 模式时，可请求 text/event-stream。"
+          }
+        ]
+      }
+    },
+    "/sessions/{session_id}/turns/{turn_id}": {
+      "parameters": [
+        {
+          "name": "session_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": "会话 ID"
+        },
+        {
+          "name": "turn_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": "问答 ID"
+        }
+      ],
+      "get": {
+        "operationId": "getTurn",
+        "tags": [
+          "会话"
+        ],
+        "summary": "读取单条问答及其来源",
+        "responses": {
+          "200": {
+            "description": "问答详情",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Turn"
+                },
+                "example": {
+                  "id": "10000000-0000-4000-8000-000000000005",
+                  "session_id": "10000000-0000-4000-8000-000000000004",
+                  "question": "什么是查询参数？",
+                  "course_id": "10000000-0000-4000-8000-000000000001",
+                  "result": "answered",
+                  "answer": "查询参数位于 URL 的问号之后，多个参数用 & 分隔。[1]",
+                  "sources": [
+                    {
+                      "number": 1,
+                      "document_id": "10000000-0000-4000-8000-000000000002",
+                      "document_name": "查询参数.md",
+                      "excerpt": "查询参数位于 URL 的问号之后，多个参数用 & 分隔。"
+                    }
+                  ],
+                  "created_at": "2026-12-14T08:00:00+00:00"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "路径所指资源不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_FOUND",
+                  "message": "请求的资源不存在"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "字段校验失败，例如上传文件为空或并非有效 UTF-8",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "VALIDATION_ERROR",
+                  "message": "请求参数不符合要求",
+                  "details": [
+                    {
+                      "field": "body.question",
+                      "message": "问题不能为空"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "数据库、检索或生成服务暂不可用",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "RAG_UNAVAILABLE",
+                  "message": "服务暂不可用，请稍后重试"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "稳定的业务错误代码"
+          },
+          "message": {
+            "type": "string",
+            "description": "可读错误描述"
+          },
+          "details": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "field": {
+                  "type": "string",
+                  "description": "字段路径"
+                },
+                "message": {
+                  "type": "string",
+                  "description": "字段错误信息"
+                }
+              },
+              "required": [
+                "field",
+                "message"
+              ]
+            }
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ]
+      },
+      "CourseCreate": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "首尾空格由服务端移除，移除后不能为空。",
+            "minLength": 1,
+            "maxLength": 60
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "Course": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "description": "首尾空格由服务端移除，移除后不能为空。",
+            "minLength": 1,
+            "maxLength": 60
+          },
+          "document_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "document_count",
+          "created_at"
+        ]
+      },
+      "CoursePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Course"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ]
+      },
+      "UploadDocument": {
+        "type": "object",
+        "properties": {
+          "course_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "file": {
+            "type": "string",
+            "description": "通过 multipart 上传的原始文件。",
+            "format": "binary"
+          }
+        },
+        "required": [
+          "file",
+          "course_id"
+        ],
+        "additionalProperties": false
+      },
+      "DocumentPatch": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "包含原始扩展名的资料名。只接受文件名。修改时保留原扩展名。",
+            "minLength": 1,
+            "maxLength": 120,
+            "pattern": "^.+\\.(?:[mM][dD]|[tT][xX][tT])$"
+          },
+          "course_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [],
+        "minProperties": 1,
+        "additionalProperties": false
+      },
+      "Document": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "description": "包含原始扩展名的资料名。只接受文件名。修改时保留原扩展名。",
+            "minLength": 1,
+            "maxLength": 120,
+            "pattern": "^.+\\.(?:[mM][dD]|[tT][xX][tT])$"
+          },
+          "course_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "extension": {
+            "type": "string",
+            "enum": [
+              "md",
+              "txt"
+            ]
+          },
+          "size_bytes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 262144
+          },
+          "index_status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "processing",
+              "done",
+              "failed"
+            ]
+          },
+          "latest_index_job_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "course_id",
+          "extension",
+          "size_bytes",
+          "index_status",
+          "latest_index_job_id",
+          "created_at",
+          "updated_at"
+        ]
+      },
+      "DocumentPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Document"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ]
+      },
+      "IndexJob": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "document_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "processing",
+              "done",
+              "failed"
+            ]
+          },
+          "failure_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "失败时说明原因，其他状态为 null。"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "document_id",
+          "status",
+          "failure_reason",
+          "created_at",
+          "updated_at"
+        ]
+      },
+      "Session": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "首条问答前为 null。"
+          },
+          "turn_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "turn_count",
+          "created_at",
+          "updated_at"
+        ]
+      },
+      "SessionPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Session"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ]
+      },
+      "TurnCreate": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string",
+            "description": "首尾空白移除后必须有内容。",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "course_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "generation_mode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "extractive",
+              "deepseek",
+              null
+            ],
+            "description": "单次问答的模式。省略或为 null 时使用后端默认值。DeepSeek 模式会发送问题和命中的片段给配置的 DeepSeek 服务。"
+          }
+        },
+        "required": [
+          "question"
+        ],
+        "additionalProperties": false
+      },
+      "Citation": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "同一回答内从 1 开始，对应正文中的 [n]。"
+          },
+          "document_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "document_name": {
+            "type": "string",
+            "description": "回答生成时的文件名快照。"
+          },
+          "excerpt": {
+            "type": "string",
+            "description": "引用的资料片段。"
+          }
+        },
+        "required": [
+          "number",
+          "document_id",
+          "document_name",
+          "excerpt"
+        ]
+      },
+      "Turn": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "session_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "question": {
+            "type": "string"
+          },
+          "course_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "answered",
+              "no_match"
+            ],
+            "description": "answered 表示成功回答，可带资料引用或为 DeepSeek 通用回答。no_match 表示未能依据资料回答。"
+          },
+          "answer": {
+            "type": "string",
+            "description": "以 [n] 标明引用。"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Citation"
+            }
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "session_id",
+          "question",
+          "course_id",
+          "result",
+          "answer",
+          "sources",
+          "created_at"
+        ]
+      },
+      "TurnPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Turn"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ]
+      }
+    }
+  }
+}
